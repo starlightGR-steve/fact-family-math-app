@@ -1,9 +1,20 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Volume2, VolumeX, ArrowRight, Calculator, RefreshCw, LayoutGrid, CreditCard, Plus, Minus, X, Equal, Mic, Square, Settings, Shuffle, CheckSquare, Square as SquareIcon } from 'lucide-react';
+import { Volume2, VolumeX, ArrowRight, Calculator, RefreshCw, LayoutGrid, CreditCard, Plus, Minus, X, Equal, Mic, Square, Shuffle } from 'lucide-react';
 import { initializeApp } from "firebase/app";
 import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
 import { getStorage, ref as storageRef, uploadBytes, getDownloadURL, listAll } from "firebase/storage";
+// Inlined: Ops serves this app under /apps/fact-families, where a "/logo.svg" would not resolve.
+import logo from './src/logo.svg?inline';
+import KidButton from './src/KidButton.jsx';
+import Keypad from './src/Keypad.jsx';
+import AnswerBoxes from './src/AnswerBoxes.jsx';
+import useTypedAnswer from './src/useTypedAnswer.js';
+import ChoicePills from './src/ChoicePills.jsx';
+import ConfirmDialog from './src/ConfirmDialog.jsx';
+import TestSetup from './src/TestSetup.jsx';
+import TestSummary from './src/TestSummary.jsx';
+import { OPS, UP_TO, DEFAULT_UP_TO, TEST_LENGTHS } from './src/operations.js';
 
 // --- FIREBASE SETUP ---
 let app = null;
@@ -148,10 +159,9 @@ const useSpeech = (customAudioMap, refreshAudioURLs) => {
   return { playAudio, enabled, setEnabled };
 };
 
-const generateDeck = (mode) => {
+const generateDeck = (mode, max) => {
   const cards = [];
   const min = 1;
-  const max = 10;
 
   for (let i = min; i <= max; i++) {
     for (let j = i; j <= max; j++) {
@@ -214,72 +224,55 @@ const generateDeck = (mode) => {
   return cards;
 };
 
-// New function to generate a shuffled test deck based on selection
-const generateTestDeck = (selection) => {
-  const cards = [];
-  const min = 1;
-  const max = 10;
+// --- TEST DECK ---
+// A test set is an operation plus a number n (1-20), asked against k = 1 up to the chosen number.
+// stableIds match generateDeck's, so a recording made for a fact plays here too.
 
-  for (let i = min; i <= max; i++) {
-    for (let j = i; j <= max; j++) {
-      const sum = i + j;
-      const product = i * j;
-
-      const create = (q, a, readQ, readA, readVisual, visType, v1, v2, stableId) => ({
-        q, a, readQ, readA, readVisual,
-        id: generateId(),
-        stableId,
-        visual: { type: visType, v1, v2 }
-      });
-
-      if (selection.add) {
-         const visualText1 = `${pluralize(i, 'apple')} plus ${pluralize(j, 'apple')} equals ${pluralize(sum, 'apple')}`;
-         cards.push(create(`${i} + ${j}`, sum, `${i} plus ${j}`, `${sum}. ${i} plus ${j} is ${sum}`, visualText1, 'add', i, j, `add_${i}_${j}`));
-         if (i !== j) {
-            const visualText2 = `${pluralize(j, 'apple')} plus ${pluralize(i, 'apple')} equals ${pluralize(sum, 'apple')}`;
-            cards.push(create(`${j} + ${i}`, sum, `${j} plus ${i}`, `${sum}. ${j} plus ${i} is ${sum}`, visualText2, 'add', j, i, `add_${j}_${i}`));
-         }
-      }
-
-      if (selection.sub) {
-         const visualTextSub1 = `Start with ${pluralize(sum, 'apple')}, take away ${i}`;
-         cards.push(create(`${sum} - ${i}`, j, `${sum} minus ${i}`, `${j}. ${sum} minus ${i} is ${j}`, visualTextSub1, 'sub', sum, i, `sub_${sum}_${i}`));
-         if (i !== j) {
-            const visualTextSub2 = `Start with ${pluralize(sum, 'apple')}, take away ${j}`;
-            cards.push(create(`${sum} - ${j}`, i, `${sum} minus ${j}`, `${i}. ${sum} minus ${j} is ${i}`, visualTextSub2, 'sub', sum, j, `sub_${sum}_${j}`));
-         }
-      }
-
-      if (selection.mult) {
-         const visualTextMult1 = `${pluralize(i, 'basket')} with ${pluralize(j, 'apple')} in each equals ${pluralize(product, 'apple')}`;
-         cards.push(create(`${i} × ${j}`, product, `${i} times ${j}`, `${product}. ${i} times ${j} is ${product}`, visualTextMult1, 'mult', i, j, `mult_${i}_${j}`));
-         if (i !== j) {
-            const visualTextMult2 = `${pluralize(j, 'basket')} with ${pluralize(i, 'apple')} in each equals ${pluralize(product, 'apple')}`;
-            cards.push(create(`${j} × ${i}`, product, `${j} times ${i}`, `${product}. ${j} times ${i} is ${product}`, visualTextMult2, 'mult', j, i, `mult_${j}_${i}`));
-         }
-      }
-
-      if (selection.div) {
-         const verb1 = j === 1 ? 'is' : 'are';
-         const visualTextDiv1 = `${pluralize(product, 'apple')} shared into ${pluralize(i, 'basket')} means ${pluralize(j, 'apple')} ${verb1} in each basket. ${product} divided by ${i} equals ${j}`;
-         cards.push(create(`${product} ÷ ${i}`, j, `${product} divided by ${i}`, `${j}. ${product} divided by ${i} is ${j}`, visualTextDiv1, 'div', product, i, `div_${product}_${i}`));
-
-         if (i !== j) {
-            const verb2 = i === 1 ? 'is' : 'are';
-            const visualTextDiv2 = `${pluralize(product, 'apple')} shared into ${pluralize(j, 'basket')} means ${pluralize(i, 'apple')} ${verb2} in each basket. ${product} divided by ${j} equals ${i}`;
-            cards.push(create(`${product} ÷ ${j}`, i, `${product} divided by ${j}`, `${i}. ${product} divided by ${j} is ${i}`, visualTextDiv2, 'div', product, j, `div_${product}_${j}`));
-         }
-      }
-    }
+const makeTestCard = (op, n, k) => {
+  const sum = k + n;
+  const product = k * n;
+  const build = (q, a, readQ, v1, readVisual) => ({
+    q, a, readQ, readA: `${a}. ${readQ} is ${a}`, readVisual,
+    id: generateId(),
+    stableId: `${op}_${v1}_${n}`,
+    visual: { type: op, v1, v2: n },
+  });
+  switch (op) {
+    case 'add': return build(`${k} + ${n}`, sum, `${k} plus ${n}`, k,
+      `${pluralize(k, 'apple')} plus ${pluralize(n, 'apple')} equals ${pluralize(sum, 'apple')}`);
+    case 'sub': return build(`${sum} - ${n}`, k, `${sum} minus ${n}`, sum,
+      `Start with ${pluralize(sum, 'apple')}, take away ${n}`);
+    case 'mult': return build(`${k} × ${n}`, product, `${k} times ${n}`, k,
+      `${pluralize(k, 'basket')} with ${pluralize(n, 'apple')} in each equals ${pluralize(product, 'apple')}`);
+    case 'div': return build(`${product} ÷ ${n}`, k, `${product} divided by ${n}`, product,
+      `${pluralize(product, 'apple')} shared into ${pluralize(n, 'basket')} means ${pluralize(k, 'apple')} ${k === 1 ? 'is' : 'are'} in each basket. ${product} divided by ${n} equals ${k}`);
+    default: throw new Error(`Unknown operation: ${op}`);
   }
+};
 
-  // Shuffle
-  for (let i = cards.length - 1; i > 0; i--) {
+const shuffled = (list) => {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
-    [cards[i], cards[j]] = [cards[j], cards[i]];
+    [out[i], out[j]] = [out[j], out[i]];
   }
+  return out;
+};
 
-  return cards;
+// Draws evenly across the chosen sets, then mixes the order. A test longer than the
+// sets can fill goes through them again. limit null means every question once.
+const generateTestDeck = ({ sets, upTo, limit }) => {
+  const numbers = Array.from({ length: upTo }, (_, i) => i + 1);
+  const piles = shuffled(sets.map(({ op, n }) => shuffled(numbers).map(k => ({ op, n, k }))));
+  const facts = numbers.flatMap((_, i) => piles.map(pile => pile[i]));
+  const length = limit ?? facts.length;
+  const out = [];
+  while (out.length < length) {
+    const chunk = shuffled(facts.slice(0, length - out.length));
+    if (chunk.length > 1 && chunk[0] === out[out.length - 1]) chunk.push(chunk.shift()); // not the same fact twice in a row
+    out.push(...chunk);
+  }
+  return out.map(({ op, n, k }) => makeTestCard(op, n, k));
 };
 
 // --- VISUALIZATION COMPONENT ---
@@ -287,6 +280,7 @@ const Visualizer = ({ visual }) => {
   const { type, v1, v2 } = visual;
 
   const getAppleSizeClass = (count) => {
+    if (count > 100) return "text-[5px] md:text-[8px]";
     if (count > 50) return "text-[8px] md:text-[10px]";
     if (count > 25) return "text-[10px] md:text-xs";
     if (count > 12) return "text-sm md:text-lg";
@@ -358,7 +352,8 @@ const Visualizer = ({ visual }) => {
     const total = v1 * v2;
     const productAppleClass = getAppleSizeClass(total);
     const productContainerClass = getContainerSizeClass(total);
-    const basketScale = v1 > 5 ? "scale-75 -mx-1" : "scale-100";
+    const small = v1 > 10 || v2 > 10; // facts past 10 need smaller baskets to fit the card
+    const basketScale = small ? "" : v1 > 5 ? "scale-75 -mx-1" : "scale-100";
 
     return (
       <div className="flex flex-col items-center gap-1 animate-in fade-in zoom-in duration-300 w-full px-1">
@@ -366,10 +361,10 @@ const Visualizer = ({ visual }) => {
           <div className="flex flex-wrap justify-center gap-1 max-w-[55%] items-center content-center">
              {[...Array(v1)].map((_, i) => (
                 <div key={i} className={`flex flex-col items-center ${basketScale}`}>
-                   <div className="bg-amber-100 border-b-2 border-amber-300 rounded-b-lg rounded-t-sm p-1 flex flex-wrap gap-[1px] w-12 md:w-16 justify-center min-h-[40px] shadow-sm relative">
-                     <div className="absolute -top-2 w-10 h-4 border-t-2 border-l-2 border-r-2 border-amber-300 rounded-t-full opacity-50"></div>
+                   <div className={`bg-amber-100 border-b-2 border-amber-300 rounded-b-lg rounded-t-sm p-1 flex flex-wrap gap-[1px] ${small ? "w-9 md:w-12 min-h-[28px]" : "w-12 md:w-16 min-h-[40px]"} justify-center shadow-sm relative`}>
+                     <div className={`absolute -top-2 ${small ? "w-7" : "w-10"} h-4 border-t-2 border-l-2 border-r-2 border-amber-300 rounded-t-full opacity-50`}></div>
                      {[...Array(v2)].map((_, j) => (
-                       <span key={j} className="text-[8px] md:text-[10px] leading-none z-10">🍎</span>
+                       <span key={j} className={`${small ? "text-[5px] md:text-[7px]" : "text-[8px] md:text-[10px]"} leading-none z-10`}>🍎</span>
                      ))}
                    </div>
                    <span className="text-slate-400 text-[9px] font-bold">{v2}</span>
@@ -389,17 +384,18 @@ const Visualizer = ({ visual }) => {
   if (type === 'div') {
     const baskets = v2;
     const applesPerBasket = v1 / v2;
-    const basketScale = baskets > 6 ? "scale-75 -mx-1" : "scale-100";
+    const small = baskets > 10 || applesPerBasket > 10;
+    const basketScale = small ? "" : baskets > 6 ? "scale-75 -mx-1" : "scale-100";
 
     return (
       <div className="flex flex-col items-center gap-2 animate-in fade-in zoom-in duration-300">
         <div className="flex flex-wrap justify-center gap-2" aria-hidden="true">
            {[...Array(baskets)].map((_, i) => (
              <div key={i} className={`flex flex-col items-center ${basketScale}`}>
-                <div className="bg-amber-100 border-b-2 border-amber-300 rounded-b-lg rounded-t-sm p-2 flex flex-wrap gap-[2px] w-16 md:w-20 justify-center min-h-[50px] shadow-sm relative">
-                  <div className="absolute -top-3 w-12 h-6 border-t-2 border-l-2 border-r-2 border-amber-300 rounded-t-full opacity-50"></div>
+                <div className={`bg-amber-100 border-b-2 border-amber-300 rounded-b-lg rounded-t-sm flex flex-wrap ${small ? "p-1 gap-[1px] w-9 md:w-14 min-h-[28px]" : "p-2 gap-[2px] w-16 md:w-20 min-h-[50px]"} justify-center shadow-sm relative`}>
+                  <div className={`absolute ${small ? "-top-2 w-8 h-4" : "-top-3 w-12 h-6"} border-t-2 border-l-2 border-r-2 border-amber-300 rounded-t-full opacity-50`}></div>
                   {[...Array(applesPerBasket)].map((_, j) => (
-                    <span key={j} className="text-[10px] md:text-xs leading-none z-10">🍎</span>
+                    <span key={j} className={`${small ? "text-[5px] md:text-[8px]" : "text-[10px] md:text-xs"} leading-none z-10`}>🍎</span>
                   ))}
                 </div>
              </div>
@@ -492,27 +488,18 @@ const AudioRecorder = ({ cardStableId, type, onSave }) => {
 
 // --- MAIN APP ---
 
-// Per-operation signature color (kit --math-* tokens), keyed by a card's
-// visual.type. The card underline, question numbers, and revealed answer all
-// follow the OPERATION OF THAT SPECIFIC CARD (not the active tab), so e.g. a
-// subtraction question reads math-mix-addsub in every tab and mode.
-const OP_COLOR = {
-  add:  { border: 'border-math-add',         text: 'text-math-add' },
-  sub:  { border: 'border-math-mix-addsub',  text: 'text-math-mix-addsub' },
-  mult: { border: 'border-math-mult',        text: 'text-math-mult' },
-  div:  { border: 'border-math-mix-multdiv', text: 'text-math-mix-multdiv' },
-};
-const cardColor = (card) => OP_COLOR[card?.visual?.type] || OP_COLOR.add;
+const cardColor = (card) => OPS[card?.visual?.type] || OPS.add;
 
-const NavButton = ({ label, icon, active, colorClass, onClick }) => (
+const NavButton = ({ label, ariaLabel, icon, active, colorClass, onClick }) => (
   <button
     onClick={onClick}
-    aria-label={`Switch to ${label} mode`}
+    aria-label={ariaLabel}
+    aria-pressed={active}
     className={`
       flex-1 py-3 px-1 md:px-2 rounded-xl transition-all flex flex-col items-center justify-center gap-1 border-b-4
       ${active
         ? `bg-white text-slate-800 shadow-md ${colorClass}`
-        : 'bg-slate-100 text-slate-400 hover:bg-slate-200 border-transparent'}
+        : 'bg-ps-border text-ps-neutral hover:brightness-95 border-transparent'}
     `}
   >
     <div className={`p-1 rounded-full ${active ? 'bg-slate-100' : ''}`}>
@@ -524,24 +511,16 @@ const NavButton = ({ label, icon, active, colorClass, onClick }) => (
   </button>
 );
 
-// Toggle Button for Test Setup
-const SelectionToggle = ({ label, icon, selected, onClick, colorClass }) => (
+const HeaderButton = ({ label, onClick, pressed, children }) => (
   <button
+    type="button"
     onClick={onClick}
-    className={`
-      flex flex-col items-center justify-center p-4 rounded-xl border-2 transition-all h-28
-      ${selected
-        ? `bg-white ${colorClass} shadow-md`
-        : 'bg-slate-50 border-slate-200 text-slate-400 hover:bg-slate-100'}
-    `}
+    aria-label={label}
+    aria-pressed={pressed}
+    title={label}
+    className="w-11 h-11 sm:w-12 sm:h-12 shrink-0 flex items-center justify-center rounded-xl bg-ps-border text-ps-text hover:brightness-95"
   >
-    <div className={`p-2 rounded-full mb-2 ${selected ? 'bg-slate-100' : ''}`}>
-      {icon}
-    </div>
-    <span className="font-bold text-sm">{label}</span>
-    <div className="mt-2">
-      {selected ? <CheckSquare size={20} className="text-emerald-500"/> : <SquareIcon size={20} className="text-slate-300"/>}
-    </div>
+    {children}
   </button>
 );
 
@@ -554,19 +533,26 @@ const FlashcardApp = () => {
   const [viewMode, setViewMode] = useState('card');
   const [user, setUser] = useState(null);
   const cardRef = useRef(null);
+  const nextTimer = useRef(null);
+  const leavingCard = useRef(false); // Next was pressed and the old card is still fading out
+  const acceptFrom = useRef(0); // ignore presses while the card is changing
 
   // Teacher Mode State
   const [teacherMode, setTeacherMode] = useState(false);
   const [customAudioMap, setCustomAudioMap] = useState({});
 
   // Test Mode State
-  const [testState, setTestState] = useState('setup'); // 'setup' or 'running'
-  const [testSelection, setTestSelection] = useState({
-    add: false,
-    sub: false,
-    mult: false,
-    div: false
-  });
+  const [testState, setTestState] = useState('setup'); // 'setup', 'running' or 'summary'
+  const [testSets, setTestSets] = useState([]); // [{ op, n }]
+  const [testUpTo, setTestUpTo] = useState(DEFAULT_UP_TO);
+  const [testLength, setTestLength] = useState(TEST_LENGTHS[0]);
+  const [testResults, setTestResults] = useState([]);
+  const [missedRound, setMissedRound] = useState(false); // this test only repeats missed questions
+  const [confirming, setConfirming] = useState(null); // { title, confirmLabel, action }
+  const attempt = useRef({}); // how the current card is going: { start, ms, wrong, help }
+
+  // Fact tabs: numbers go from 1 up to this
+  const [factsUpTo, setFactsUpTo] = useState(DEFAULT_UP_TO);
 
   // Initialize Teacher Mode based on URL
   useEffect(() => {
@@ -650,6 +636,12 @@ const FlashcardApp = () => {
 
   const { playAudio, enabled: audioEnabled, setEnabled: setAudioEnabled } = useSpeech(customAudioMap, fetchAllAudioURLs);
 
+  const cancelNext = () => {
+    clearTimeout(nextTimer.current);
+    leavingCard.current = false;
+    acceptFrom.current = 0;
+  };
+
   // Deck generation logic based on activeMode
   useEffect(() => {
     if (activeMode === 'test') {
@@ -660,7 +652,8 @@ const FlashcardApp = () => {
       }
     } else {
       // Standard modes
-      const newDeck = generateDeck(activeMode);
+      const newDeck = generateDeck(activeMode, factsUpTo);
+      cancelNext();
       setDeck(newDeck);
       setCurrentIndex(0);
       setIsFlipped(false);
@@ -671,6 +664,7 @@ const FlashcardApp = () => {
   }, [activeMode]);
 
   useEffect(() => {
+    if (leavingCard.current) return; // don't read the old question again on the way out
     if (viewMode === 'card' && deck.length > 0 && (activeMode !== 'test' || (activeMode === 'test' && testState === 'running'))) {
       const currentStableId = deck[currentIndex]?.stableId;
       const timer = setTimeout(() => {
@@ -722,74 +716,154 @@ const FlashcardApp = () => {
     }
   };
 
-  const handleCardInteraction = () => {
-    if (teacherMode) return;
-    if (showVisual) return;
-    if (!isFlipped) {
-      setIsFlipped(true);
-    }
-  };
-
-  const handleKeyDown = (e) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      handleCardInteraction();
-    }
-  };
-
-  const handleNext = (e) => {
-    e.stopPropagation();
-    // First, flip the card back and hide visual
+  const startTest = (cards, isMissedRound = false) => {
+    cancelNext();
+    acceptFrom.current = 0;
+    setDeck(cards);
+    setTestResults([]);
+    setMissedRound(isMissedRound);
+    setTestState('running');
+    setViewMode('card');
+    setCurrentIndex(0);
     setIsFlipped(false);
     setShowVisual(false);
-
-    // Wait for the fade-out animation to complete before changing cards
-    setTimeout(() => {
-      if (currentIndex < deck.length - 1) {
-        setCurrentIndex(prev => prev + 1);
-      } else {
-        setCurrentIndex(0);
-      }
-    }, 300); // Match this to the opacity transition duration
   };
+  const startChosenTest = () => startTest(generateTestDeck({ sets: testSets, upTo: testUpTo, limit: testLength }));
+  const withNewIds = (cards) => cards.map(card => ({ ...card, id: generateId() }));
 
-  const handleReplayAudio = (e) => {
-    e.stopPropagation();
-    const currentStableId = deck[currentIndex]?.stableId;
-    if (showVisual) {
-      playAudio(deck[currentIndex].readVisual, `${currentStableId}_visual`);
-      return;
-    }
-    if (isFlipped) {
-      playAudio(deck[currentIndex].readA, `${currentStableId}_a`);
-    } else {
-      playAudio(deck[currentIndex].readQ, `${currentStableId}_q`);
-    }
-  };
-
-  const handleStartTest = () => {
-    const newDeck = generateTestDeck(testSelection);
-    if (newDeck.length === 0) {
-      alert("Please select at least one operation to test.");
-      return;
-    }
-    setDeck(newDeck);
-    setTestState('running');
+  const changeFactsUpTo = (max) => {
+    cancelNext();
+    setFactsUpTo(max);
+    setDeck(generateDeck(activeMode, max));
     setCurrentIndex(0);
     setIsFlipped(false);
     setShowVisual(false);
   };
 
-  const toggleTestSelection = (key) => {
-    setTestSelection(prev => ({ ...prev, [key]: !prev[key] }));
-  };
-
-  const selectAllTest = () => {
-    setTestSelection({ add: true, sub: true, mult: true, div: true });
-  };
-
   const currentCard = deck[currentIndex] || { q: '', a: '' };
   const progress = deck.length > 0 ? ((currentIndex + 1) / deck.length) * 100 : 0;
+
+  const inTest = activeMode === 'test';
+  const inTestSetup = inTest && testState === 'setup';
+  const inSummary = inTest && testState === 'summary';
+  const testRunning = inTest && testState === 'running';
+  const onCards = !inTest || testRunning;
+  const onLastQuestion = testRunning && currentIndex === deck.length - 1;
+  const canGoNext = isFlipped || showVisual;
+
+  useEffect(() => {
+    attempt.current = { start: performance.now(), ms: null, wrong: null, help: null };
+  }, [currentCard.id]);
+  // The test clock stops once the answer is on the screen
+  const stopClock = () => { attempt.current.ms ??= performance.now() - attempt.current.start; };
+
+  const typed = useTypedAnswer({
+    cardId: currentCard.id,
+    answer: currentCard.a,
+    locked: canGoNext,
+    onSubmit: (value, correct) => {
+      stopClock();
+      if (!correct) attempt.current.wrong = value;
+      acceptFrom.current = performance.now() + 600; // Next replaces Submit, so a double tap must not skip the answer
+      setIsFlipped(true); // the audio effect above then plays the answer
+    },
+  });
+
+  const changing = () => performance.now() < acceptFrom.current;
+
+  const reveal = () => {
+    if (changing() || teacherMode || canGoNext) return;
+    typed.reset();
+    stopClock();
+    attempt.current.help ??= 'tap';
+    setIsFlipped(true);
+  };
+
+  const pressKey = (key) => {
+    if (changing()) return;
+    // A button clicked earlier (Restart, Visualize) keeps the focus, and Enter would press it again instead of submitting
+    const focused = document.activeElement;
+    if (focused?.matches('button:not(.ff-key)')) focused.blur();
+    typed.press(key);
+  };
+
+  const submitAnswer = () => {
+    if (!changing()) typed.submit();
+  };
+
+  const toggleVisual = () => {
+    if (changing()) return;
+    if (!canGoNext) { // the picture gives the answer away
+      stopClock();
+      attempt.current.help ??= 'picture';
+    }
+    setShowVisual(v => !v);
+  };
+
+  const handleNext = () => {
+    if (changing()) return;
+    // Longer before the results, so a repeated tap can't close them
+    acceptFrom.current = performance.now() + (onLastQuestion ? 1100 : 550);
+    setIsFlipped(false);
+    setShowVisual(false);
+    if (testRunning) {
+      stopClock();
+      const { ms, wrong, help } = attempt.current;
+      setTestResults(results => [...results, { card: currentCard, ms, wrong, help }]);
+    }
+    leavingCard.current = true;
+    nextTimer.current = setTimeout(() => {
+      leavingCard.current = false;
+      if (onLastQuestion) { setTestState('summary'); return; }
+      setCurrentIndex(i => (i + 1) % deck.length);
+    }, 300);
+  };
+
+  // Restart, or jump to a fact picked from the grid
+  const goToCard = (idx) => {
+    cancelNext();
+    typed.reset();
+    setCurrentIndex(idx);
+    setIsFlipped(false);
+    setShowVisual(false);
+    setViewMode('card');
+  };
+
+  // Leaving a test part way asks first, so a stray tap can't lose it
+  const leaveTest = (title, confirmLabel, action) => {
+    if (testRunning && (currentIndex > 0 || canGoNext)) setConfirming({ title, confirmLabel, action });
+    else action();
+  };
+  const backToSets = () => { cancelNext(); setTestState('setup'); };
+  const chooseTab = (mode, label) => {
+    if (mode === activeMode) {
+      if (testRunning) leaveTest('Stop this test?', 'Stop and go to the sets', backToSets);
+      return;
+    }
+    leaveTest('Stop this test?', `Stop and go to ${label}`, () => { backToSets(); setActiveMode(mode); });
+  };
+  const restart = () => {
+    if (testRunning) leaveTest('Start this test over?', 'Start over', () => startTest(withNewIds(deck), missedRound));
+    else goToCard(0);
+  };
+  const fromSummary = (action) => (...args) => { if (!changing()) action(...args); };
+
+  // Computer keyboards: digits type; Enter submits (or reveals, if nothing is typed), then moves on
+  const keypadShowing = viewMode === 'card' && deck.length > 0 && !teacherMode && onCards;
+  useEffect(() => {
+    if (!keypadShowing || confirming) return;
+    const onKeyDown = (e) => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (/^[0-9]$/.test(e.key)) pressKey(e.key);
+      else if (e.key === 'Backspace') pressKey('backspace');
+      else if (e.key === 'Enter' && !e.target.closest('button')) {
+        e.preventDefault();
+        if (canGoNext) handleNext(); else if (typed.entry) submitAnswer(); else reveal();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
 
   // Check if current card has ANY custom audio associated with it
   const hasCustomAudio = currentCard && (
@@ -799,21 +873,53 @@ const FlashcardApp = () => {
   );
 
   return (
-    <div className="h-screen bg-slate-100 flex flex-col items-center font-sans overflow-hidden">
+    <div className="ff-page font-sans">
+      <header className="ff-header">
+        <div className="ff-column flex items-center gap-3">
+          <img src={logo} alt="" className="ff-logo" />
+          <h1 className="flex-1 min-w-0 truncate text-[18px] sm:text-[24px] leading-tight font-bold text-white">Fact Families</h1>
+          <div className="flex gap-2 sm:gap-3">
+            {onCards && (
+              <>
+                {inTest ? (
+                  <HeaderButton label="All sets" onClick={() => leaveTest('Stop this test?', 'Stop and go to the sets', backToSets)}>
+                    <LayoutGrid size={24} aria-hidden="true" />
+                  </HeaderButton>
+                ) : (
+                  <HeaderButton
+                    label={viewMode === 'card' ? 'See all facts' : 'Back to flashcards'}
+                    onClick={() => setViewMode(prev => prev === 'card' ? 'sheet' : 'card')}
+                  >
+                    {viewMode === 'card' ? <LayoutGrid size={24} aria-hidden="true" /> : <CreditCard size={24} aria-hidden="true" />}
+                  </HeaderButton>
+                )}
+                <HeaderButton label={inTest ? 'Restart test' : 'Restart set'} onClick={restart}>
+                  <RefreshCw size={24} aria-hidden="true" />
+                </HeaderButton>
+              </>
+            )}
+            <HeaderButton label="Sound" pressed={audioEnabled} onClick={() => setAudioEnabled(!audioEnabled)}>
+              {audioEnabled ? <Volume2 size={24} aria-hidden="true" /> : <VolumeX size={24} aria-hidden="true" />}
+            </HeaderButton>
+          </div>
+        </div>
+      </header>
 
-      {/* Persistent Navigation Bar - ICONS MODE */}
-      <div className="w-full bg-white shadow-sm z-20 sticky top-0" role="navigation" aria-label="Math Mode Selection">
-        <div className="max-w-4xl mx-auto p-2">
+      {/* Hidden on the results, so a stray tap can't close them */}
+      {!inSummary && <nav className="flex-none bg-white shadow-sm" aria-label="Math Mode Selection">
+        <div className="ff-column ff-tabs py-2">
           <div className="flex gap-2 w-full">
             <NavButton
               label="Add"
+              ariaLabel="Addition"
               icon={<Plus size={24} strokeWidth={3} className="md:w-7 md:h-7" aria-hidden="true" />}
               active={activeMode === 'addition'}
               colorClass="border-math-add"
-              onClick={() => setActiveMode('addition')}
+              onClick={() => chooseTab('addition', 'Addition')}
             />
             <NavButton
               label="Mix"
+              ariaLabel="Add and subtract"
               icon={
                 <div className="flex items-center gap-1" aria-hidden="true">
                   <Plus size={18} strokeWidth={3} />
@@ -823,17 +929,19 @@ const FlashcardApp = () => {
               }
               active={activeMode === 'addsub'}
               colorClass="border-math-mix-addsub"
-              onClick={() => setActiveMode('addsub')}
+              onClick={() => chooseTab('addsub', 'Add and subtract')}
             />
             <NavButton
               label="Mult"
+              ariaLabel="Multiplication"
               icon={<X size={24} strokeWidth={3} className="md:w-7 md:h-7" aria-hidden="true" />}
               active={activeMode === 'mult'}
               colorClass="border-math-mult"
-              onClick={() => setActiveMode('mult')}
+              onClick={() => chooseTab('mult', 'Multiplication')}
             />
             <NavButton
               label="Mix"
+              ariaLabel="Multiply and divide"
               icon={
                 <div className="flex items-center gap-1" aria-hidden="true">
                   <X size={18} strokeWidth={3} />
@@ -843,290 +951,193 @@ const FlashcardApp = () => {
               }
               active={activeMode === 'multdiv'}
               colorClass="border-math-mix-multdiv"
-              onClick={() => setActiveMode('multdiv')}
+              onClick={() => chooseTab('multdiv', 'Multiply and divide')}
             />
             <NavButton
               label="Test"
+              ariaLabel="Test"
               icon={<Shuffle size={24} strokeWidth={3} className="md:w-7 md:h-7" aria-hidden="true" />}
               active={activeMode === 'test'}
               colorClass="border-math-test"
-              onClick={() => setActiveMode('test')}
+              onClick={() => chooseTab('test', 'Test')}
             />
           </div>
         </div>
-      </div>
+      </nav>}
 
-      {/* Hide progress bar during test setup */}
-      {!(activeMode === 'test' && testState === 'setup') && (
-        <div className="w-full h-2 bg-slate-200">
+      {onCards && (
+        <div className="ff-progress">
           <div className="h-full bg-ps-teal transition-all duration-300" style={{ width: `${progress}%` }}></div>
         </div>
       )}
 
-      <div className="flex-1 w-full max-w-3xl p-3 md:p-6 flex flex-col items-center justify-center relative overflow-y-auto">
-
-        {/* Test Mode Setup Screen */}
-        {activeMode === 'test' && testState === 'setup' ? (
-          <div className="w-full flex flex-col items-center animate-in fade-in zoom-in duration-300">
-            <h2 className="text-2xl font-bold text-slate-700 mb-6">Test Yourself</h2>
-
-            <div className="w-full grid grid-cols-2 gap-4 mb-6 max-w-md">
-              <SelectionToggle
-                label="Addition"
-                icon={<Plus size={24} />}
-                selected={testSelection.add}
-                onClick={() => toggleTestSelection('add')}
-                colorClass="border-math-add text-math-add"
-              />
-              <SelectionToggle
-                label="Subtraction"
-                icon={<Minus size={24} />}
-                selected={testSelection.sub}
-                onClick={() => toggleTestSelection('sub')}
-                colorClass="border-math-mix-addsub text-math-mix-addsub"
-              />
-              <SelectionToggle
-                label="Multiplication"
-                icon={<X size={24} />}
-                selected={testSelection.mult}
-                onClick={() => toggleTestSelection('mult')}
-                colorClass="border-math-mult text-math-mult"
-              />
-              <SelectionToggle
-                label="Division"
-                icon={<DivideIcon size={24} />}
-                selected={testSelection.div}
-                onClick={() => toggleTestSelection('div')}
-                colorClass="border-math-mix-multdiv text-math-mix-multdiv"
-              />
-            </div>
-
-            <div className="flex gap-4 w-full max-w-md">
-              <button
-                onClick={selectAllTest}
-                className="flex-1 py-3 px-4 rounded-xl font-bold bg-slate-200 text-slate-600 hover:bg-slate-300 transition-all"
-              >
-                Select All
-              </button>
-              <button
-                onClick={handleStartTest}
-                className="flex-[2] py-3 px-4 rounded-xl font-bold bg-ps-green text-white hover:brightness-95 shadow-lg hover:scale-105 transition-all flex items-center justify-center gap-2"
-              >
-                <Shuffle size={20} /> Shuffle & Start
-              </button>
+      <main className={`ff-main ff-column ${keypadShowing ? '' : 'ff-full'} ${inTestSetup ? 'ff-setup' : ''}`}>
+        {inTestSetup ? (
+          <TestSetup picked={testSets} onPick={setTestSets} upTo={testUpTo} onUpTo={setTestUpTo}
+            length={testLength} onLength={setTestLength} onStart={startChosenTest} />
+        ) : inSummary ? (
+          <TestSummary results={testResults} sets={testSets} upTo={testUpTo} missedRound={missedRound}
+            onRetryMissed={fromSummary(cards => startTest(shuffled(withNewIds(cards)), true))}
+            onRetry={fromSummary(startChosenTest)} onDone={fromSummary(backToSets)} />
+        ) : viewMode === 'sheet' ? (
+          <div className="ff-left">
+            <ChoicePills label="Numbers" options={UP_TO} value={factsUpTo} onChange={changeFactsUpTo} face={(max) => `1–${max}`} />
+            <div className="text-ps-neutral font-bold">Select a fact</div>
+            <div className="ff-scroll content-start grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+              {deck.map((card, idx) => (
+                <button
+                  key={card.id}
+                  onClick={() => goToCard(idx)}
+                  className={`
+                    p-4 rounded-xl font-bold text-lg shadow-sm border-2 transition-all
+                    ${currentIndex === idx
+                      ? 'bg-blue-light border-ps-blue text-ps-blue ring-2 ring-blue-light'
+                      : 'bg-white border-slate-200 text-slate-600 hover:border-ps-blue hover:shadow-md'}
+                  `}
+                  aria-label={`Select math fact ${card.q}`}
+                >
+                  {card.q}
+                </button>
+              ))}
             </div>
           </div>
         ) : (
-          /* Standard Flashcard View (or Test Running View) */
           <>
-            {/* Info & Toolbar */}
-            <div className="w-full flex justify-between items-center mb-2 md:mb-4 px-2">
-              <span className="text-slate-400 font-bold text-xs md:text-sm uppercase tracking-wider">
-                {viewMode === 'sheet' ? 'Select a fact' : `Card ${currentIndex + 1} / ${deck.length}`}
-              </span>
-              <div className="flex gap-2">
-                {activeMode === 'test' && (
-                  <button
-                    onClick={() => setTestState('setup')}
-                    className="p-2 rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 transition-colors"
-                    title="Configure Test"
-                  >
-                    <Settings size={20} />
+            <div className="ff-left">
+              <div className="flex items-center justify-between gap-3 text-ps-neutral font-bold">
+                <span className="ff-count">Card {currentIndex + 1} of {deck.length}</span>
+                {!inTest && (
+                  <button type="button" onClick={() => setViewMode('sheet')} aria-label={`Numbers 1 to ${factsUpTo}. Change`}
+                    className="ff-range min-h-[44px] -my-[10px] px-2 -mr-2 text-ps-blue underline">
+                    Numbers 1–{factsUpTo}
                   </button>
                 )}
-                <button
-                   onClick={() => setViewMode(prev => prev === 'card' ? 'sheet' : 'card')}
-                   className={`p-2 rounded-full transition-colors ${viewMode === 'sheet' ? 'bg-blue-light text-ps-blue' : 'text-slate-400 hover:bg-slate-200'}`}
-                   title={viewMode === 'card' ? "View All Facts" : "Back to Flashcards"}
-                   aria-label={viewMode === 'card' ? "Switch to grid view" : "Switch to flashcard view"}
-                 >
-                   {viewMode === 'card' ? <LayoutGrid size={24} /> : <CreditCard size={24} />}
-                </button>
-                <button
-                   onClick={() => {
-                     setCurrentIndex(0);
-                     setIsFlipped(false);
-                     setShowVisual(false);
-                     setViewMode('card');
-                   }}
-                   className="p-2 rounded-full text-slate-400 hover:bg-slate-200 transition-colors"
-                   title="Restart Set"
-                   aria-label="Restart flashcard set"
-                 >
-                   <RefreshCw size={24} />
-                 </button>
-                <button
-                   onClick={() => setAudioEnabled(!audioEnabled)}
-                   className={`p-2 rounded-full transition-colors ${audioEnabled ? 'text-ps-blue bg-blue-light' : 'text-slate-400 hover:bg-slate-200'}`}
-                   title="Toggle Audio"
-                   aria-label={audioEnabled ? "Turn audio off" : "Turn audio on"}
-                 >
-                   {audioEnabled ? <Volume2 size={24} /> : <VolumeX size={24} />}
-                 </button>
               </div>
-            </div>
 
-            {/* --- MAIN CONTENT AREA --- */}
-
-        {viewMode === 'sheet' ? (
-          /* SHEET / GRID VIEW */
-          <div className="w-full grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 max-h-[60vh] overflow-y-auto p-2">
-            {deck.map((card, idx) => (
-              <button
-                key={card.id}
-                onClick={() => {
-                  setCurrentIndex(idx);
-                  setIsFlipped(false);
-                  setShowVisual(false);
-                  setViewMode('card');
+              <KidButton
+                as="div"
+                on="up"
+                ref={cardRef}
+                role="button"
+                tabIndex={0}
+                onPress={reveal}
+                onKeyDown={(e) => {
+                  if (e.key === ' ' && e.target === e.currentTarget) { e.preventDefault(); reveal(); }
                 }}
+                aria-label={`Math problem: ${currentCard.q}. ${isFlipped ? `Answer is ${currentCard.a}` : 'Type the answer or tap to reveal it'}`}
+                style={{ touchAction: 'pan-y' }}
                 className={`
-                  p-4 rounded-xl font-bold text-lg shadow-sm border-2 transition-all
-                  ${currentIndex === idx
-                    ? 'bg-blue-light border-ps-blue text-ps-blue ring-2 ring-blue-light'
-                    : 'bg-white border-slate-200 text-slate-600 hover:border-ps-blue hover:shadow-md'}
+                  ff-card relative w-full bg-white rounded-3xl shadow-xl overflow-hidden border-b-8 cursor-pointer
+                  ${cardColor(currentCard).border}
+                  ${teacherMode && hasCustomAudio ? 'ring-4 ring-orange-400 ring-offset-2' : ''}
                 `}
-                aria-label={`Select math fact ${card.q}`}
               >
-                {card.q}
-              </button>
-            ))}
-          </div>
-        ) : (
-          /* FLASHCARD VIEW */
-          <div className="flex flex-col items-center justify-center w-full my-auto">
-            <div
-              ref={cardRef}
-              role="button"
-              tabIndex={0}
-              onKeyDown={handleKeyDown}
-              onClick={handleCardInteraction}
-              aria-label={`Math problem: ${currentCard.q}. ${isFlipped ? `Answer is ${currentCard.a}` : "Tap to reveal answer"}`}
-              className={`
-                relative w-full min-h-[18rem] md:min-h-0 md:aspect-[16/9] md:max-h-[50vh] bg-white rounded-3xl shadow-xl
-                flex flex-col items-center justify-center transition-all duration-300 overflow-hidden
-                border-b-8 cursor-pointer focus-visible:ring-4 focus-visible:ring-offset-2 focus-visible:ring-ps-orange outline-none
-                ${cardColor(currentCard).border}
-                ${teacherMode && hasCustomAudio ? 'ring-4 ring-orange-400 ring-offset-2' : ''}
-              `}
-            >
-              {/* Custom Audio Indicator (Badge) */}
-              {teacherMode && hasCustomAudio && (
+                {teacherMode && hasCustomAudio && (
                   <div className="absolute top-0 left-0 bg-orange-400 text-white text-[10px] font-bold px-2 py-1 rounded-br-lg z-30">
-                      CUSTOM AUDIO
+                    CUSTOM AUDIO
                   </div>
-              )}
+                )}
 
-              {/* Visualization Mode */}
-              {showVisual ? (
-                <>
-                  {teacherMode && (
-                     <div className="absolute top-4 left-4 z-50">
+                {showVisual ? (
+                  <>
+                    {teacherMode && (
+                      <div className="absolute top-8 left-4 z-50">
                         <AudioRecorder cardStableId={currentCard.stableId} type="visual" onSave={saveAudio} />
                         <span className="ml-10 text-xs text-red-500 font-bold bg-white px-1 rounded">REC VISUAL</span>
-                     </div>
-                  )}
-                  <Visualizer visual={currentCard.visual} />
-                </>
-              ) : (
-                /* Number Mode */
-                <div className="text-center w-full px-2 md:px-4 relative">
-
-                  {/* Teacher Mode Recorders */}
-                  {teacherMode && !isFlipped && (
-                     <div className="absolute -top-16 left-0 right-0 flex justify-center z-50 pointer-events-auto">
+                      </div>
+                    )}
+                    <div className="w-full max-h-full overflow-y-auto py-3">
+                      <Visualizer visual={currentCard.visual} />
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    {/* Teacher recorder: the question, or the answer once flipped */}
+                    {teacherMode && (
+                      <div className="absolute top-4 inset-x-0 flex justify-center z-40">
                         <div className="flex items-center gap-2 bg-white p-2 rounded-lg shadow-sm border border-slate-200">
-                           <span className="text-xs font-bold text-slate-500">Q:</span>
-                           <div className="relative w-8 h-8"><AudioRecorder cardStableId={currentCard.stableId} type="q" onSave={saveAudio} /></div>
+                          <span className="text-xs font-bold text-slate-500">{isFlipped ? 'A:' : 'Q:'}</span>
+                          <div className="relative w-8 h-8">
+                            <AudioRecorder key={isFlipped ? 'a' : 'q'} cardStableId={currentCard.stableId} type={isFlipped ? 'a' : 'q'} onSave={saveAudio} />
+                          </div>
                         </div>
-                     </div>
-                  )}
+                      </div>
+                    )}
 
-                  {teacherMode && isFlipped && (
-                     <div className="absolute -top-16 left-0 right-0 flex justify-center z-50 pointer-events-auto">
-                        <div className="flex items-center gap-2 bg-white p-2 rounded-lg shadow-sm border border-slate-200">
-                           <span className="text-xs font-bold text-slate-500">A:</span>
-                           <div className="relative w-8 h-8"><AudioRecorder cardStableId={currentCard.stableId} type="a" onSave={saveAudio} /></div>
-                        </div>
-                     </div>
-                  )}
-
-                  <div className="flex flex-row flex-wrap items-center justify-center gap-x-2 gap-y-4 md:gap-8 min-h-[15vh]">
-                    {/* Question */}
-                    <div className={`text-4xl sm:text-6xl md:text-8xl font-bold ${cardColor(currentCard).text} whitespace-nowrap`}>
-                      {currentCard.q} <span className="text-slate-400">=</span>
+                    <div className={`ff-equation ${cardColor(currentCard).text}`}>
+                      <span>{currentCard.q} <span className="text-ps-neutral">=</span></span>
+                      <AnswerBoxes answer={currentCard.a} entry={typed.entry} status={typed.status} revealed={isFlipped} />
                     </div>
 
-                    {/* Answer (revealed or placeholder) */}
-                    <div className={`
-                      text-4xl sm:text-6xl md:text-8xl font-bold ${cardColor(currentCard).text} min-w-[1ch] transition-opacity duration-300
-                      ${isFlipped ? 'opacity-100' : 'opacity-0'}
-                    `}>
-                      {currentCard.a}
-                    </div>
-                  </div>
-
-                  {!isFlipped && !teacherMode && (
-                     <div className="absolute bottom-[-3rem] left-0 right-0 text-slate-400 text-sm md:text-lg font-medium animate-pulse" aria-hidden="true">
-                       Tap card to reveal answer
-                     </div>
-                  )}
-                  {teacherMode && (
-                      <div className="absolute bottom-[-3rem] left-0 right-0 text-amber-500 text-sm font-bold">
+                    {!isFlipped && !teacherMode && (
+                      <div className="absolute bottom-2 md:bottom-4 inset-x-0 text-center text-ps-neutral text-sm md:text-lg font-medium" aria-hidden="true">
+                        Type the answer or tap the card
+                      </div>
+                    )}
+                    {teacherMode && (
+                      <div className="absolute bottom-4 inset-x-0 text-center text-accent-semi-dark text-sm font-bold">
                         {isFlipped ? "Flip back to record question" : "Flip to record answer"}
-                        <button
-                            className="ml-4 underline"
-                            onClick={(e) => { e.stopPropagation(); setIsFlipped(!isFlipped); }}
-                        >
-                            Flip Card
+                        <button className="ml-4 underline" onClick={() => setIsFlipped(!isFlipped)}>
+                          Flip Card
                         </button>
                       </div>
+                    )}
+                  </>
+                )}
+              </KidButton>
+
+              <div className="sr-only" role="status">
+                {typed.status === 'wrong' ? `You typed ${typed.entry}. ${currentCard.q} = ${currentCard.a}` : isFlipped ? `${currentCard.q} = ${currentCard.a}` : ''}
+              </div>
+
+              <div className="min-h-[3.75rem] flex justify-between items-center gap-3">
+                <KidButton
+                  on="up"
+                  onPress={toggleVisual}
+                  className={`
+                    flex items-center gap-2 px-3 md:px-6 py-3 rounded-xl font-bold transition-all shadow-md flex-1 md:flex-none justify-center
+                    ${showVisual
+                      ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200'
+                      : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-200'}
+                  `}
+                  aria-label={showVisual ? "Show numbers only" : "Visualize math with pictures"}
+                >
+                  {showVisual ? (
+                    <><Calculator size={24} aria-hidden="true" /> <span>Numbers</span></>
+                  ) : (
+                    <><ColoredChartIcon size={24} /> <span>Visualize</span></>
+                  )}
+                </KidButton>
+
+                {/* One button that changes from Submit to Next, so it never moves */}
+                <div className="flex-1 flex justify-end">
+                  {(canGoNext || !teacherMode) && (
+                    <KidButton
+                      on="up"
+                      onPress={canGoNext ? handleNext : submitAnswer}
+                      disabled={!canGoNext && !typed.entry}
+                      className={`flex items-center gap-2 text-white px-4 md:px-8 py-3 rounded-xl text-[20px] font-bold shadow-lg hover:brightness-95 transition-all w-full md:w-auto md:min-w-[160px] justify-center
+                        aria-disabled:bg-ps-border aria-disabled:text-ps-neutral aria-disabled:shadow-none ${canGoNext ? 'bg-ps-teal' : 'bg-ps-orange'}`}
+                      aria-label={!canGoNext ? 'Submit' : onLastQuestion ? 'Finish test' : 'Next Card'}
+                    >
+                      {!canGoNext ? 'Submit' : <>{onLastQuestion ? 'Finish' : 'Next'} <ArrowRight size={24} aria-hidden="true" /></>}
+                    </KidButton>
                   )}
                 </div>
-              )}
-            </div>
-
-            {/* Action Bar — min-h keeps height constant between the "Thinking" and "Next" states so the card above never re-centers/jumps on reveal */}
-            <div className="w-full mt-4 md:mt-6 min-h-[3.75rem] flex justify-between items-center gap-2 md:gap-4 px-1">
-
-              {/* Visualize Toggle */}
-              <button
-                onClick={(e) => { e.stopPropagation(); setShowVisual(!showVisual); }}
-                className={`
-                  flex items-center gap-2 px-3 md:px-6 py-3 rounded-xl font-bold transition-all shadow-md flex-1 md:flex-none justify-center
-                  ${showVisual
-                    ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200'
-                    : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-200'}
-                `}
-                aria-label={showVisual ? "Show numbers only" : "Visualize math with pictures"}
-              >
-                {showVisual ? (
-                  <><Calculator size={20} className="md:w-8 md:h-8" aria-hidden="true"/> <span className="text-sm md:text-base">Numbers</span></>
-                ) : (
-                  <><ColoredChartIcon size={24} /> <span className="text-sm md:text-base">Visualize</span></>
-                )}
-              </button>
-
-              {/* Next Button */}
-              <div className="flex-1 flex justify-end">
-                {(isFlipped || showVisual) ? (
-                  <button
-                    onClick={handleNext}
-                    className="flex items-center gap-2 bg-ps-teal text-white px-4 md:px-8 py-3 rounded-xl text-lg font-bold shadow-lg hover:brightness-95 hover:scale-105 transition-all w-full md:w-auto justify-center"
-                    aria-label="Next Card"
-                  >
-                    Next <ArrowRight size={24} className="md:w-8 md:h-8" aria-hidden="true" />
-                  </button>
-                ) : (
-                  <div className="px-4 md:px-8 py-3 text-slate-400 italic text-sm md:text-base text-center w-full md:w-auto" aria-hidden="true">Thinking...</div>
-                )}
               </div>
             </div>
-          </div>
+
+            {keypadShowing && (
+              <div className="ff-dock"><Keypad onKey={pressKey} disabled={canGoNext} /></div>
+            )}
+          </>
         )}
-        </>
+      </main>
+
+      {confirming && (
+        <ConfirmDialog title={confirming.title} confirmLabel={confirming.confirmLabel}
+          onConfirm={() => { setConfirming(null); confirming.action(); }} onCancel={() => setConfirming(null)} />
       )}
-      </div>
     </div>
   );
 };

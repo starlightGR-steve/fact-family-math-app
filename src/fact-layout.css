@@ -1,0 +1,92 @@
+/* Header, tabs, progress bar, then the card and keypad side by side (wide) or stacked (tall). */
+.ff-page { height: 100vh; height: 100dvh; display: flex; flex-direction: column; background: var(--ps-bg); color: var(--ps-text); }
+.ff-column { width: 100%; max-width: 1180px; margin-inline: auto; padding-inline: 32px; box-sizing: border-box; }
+.ff-header { flex: none; height: 72px; box-sizing: border-box; display: flex; background: var(--ps-blue); border-bottom: 4px solid var(--ps-navy); }
+.ff-logo { flex: none; width: 48px; height: 48px; }
+.ff-progress { flex: none; height: 8px; background: var(--ps-border); }
+
+.ff-main { flex: 1; min-height: 0; overflow-y: auto; display: grid; gap: 20px 32px; padding-block: 20px; }
+.ff-left { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+.ff-card { flex: 1; min-height: 130px; container-type: size; display: flex; align-items: center; justify-content: center; }
+.ff-equation { display: flex; align-items: center; gap: 0.25em; font-weight: 700; line-height: 1; white-space: nowrap; font-size: min(104px, 11cqw, 36cqh); }
+
+.ff-dock { background: var(--teal-ultra-light); border: 2px solid var(--ps-border); border-radius: 28px; padding: 16px; box-sizing: border-box; }
+.ff-keypad { height: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.ff-key {
+  border: 2px solid var(--blue-light); border-radius: 16px; background: white; color: var(--ps-text);
+  font: 700 clamp(26px, 6vmin, 48px) var(--font-sans); cursor: pointer;
+}
+.ff-key:active { filter: brightness(0.9); transform: scale(0.95); }
+.ff-key[aria-disabled="true"] { opacity: 0.45; cursor: default; filter: none; transform: none; }
+.ff-key:focus-visible { outline: 6px solid var(--ps-orange); outline-offset: 2px; }
+.ff-key-clear { background: var(--danger-bg); border-color: var(--danger-border); color: var(--ps-red); font-size: clamp(16px, 2.4vmin, 24px); text-transform: uppercase; }
+.ff-key-backspace { background: var(--ps-border); }
+
+.ff-answer { position: relative; }
+.ff-above { position: absolute; left: 0; bottom: calc(100% + 0.1em); }
+/* The right answer needs 1.975em above the middle of the card; on a short card, move down just enough to fit it. */
+.ff-equation:has(.ff-above) { transform: translateY(max(0px, calc(1.975em + 4px - 50cqh))); }
+.ff-boxes { display: flex; gap: 0.1em; }
+.ff-box { width: 0.9em; height: 1.25em; box-sizing: border-box; display: flex; align-items: center; justify-content: center; border: 4px dashed var(--ps-blue); border-radius: 0.18em; background: var(--surface-tint); }
+.ff-cursor { width: 0.05em; height: 0.8em; background: var(--ps-orange); }
+.ff-revealed .ff-box { border-style: solid; }
+.ff-correct .ff-box { border: 4px solid var(--ps-green); background: var(--success-bg); color: var(--success-text); }
+.ff-wrong .ff-box { border: 4px solid var(--ps-red); background: var(--danger-bg); color: var(--ps-red); }
+
+/* Tall screens: keypad along the bottom. */
+@media (orientation: portrait) {
+  .ff-main { grid-template-rows: minmax(min-content, 1fr) auto; }
+  .ff-keypad { height: auto; grid-auto-rows: clamp(52px, 8.5dvh, 112px); }
+}
+/* Wide screens: keypad on the right, same height as the card beside it. */
+@media (orientation: landscape) {
+  .ff-main { grid-template-columns: minmax(0, 1fr) min(408px, 40vw); grid-template-rows: minmax(248px, 572px); align-content: start; }
+  .ff-keypad { grid-template-rows: repeat(4, minmax(0, 1fr)); }
+}
+/* Phones */
+@media (max-width: 639px), (max-height: 500px) {
+  .ff-header { height: 60px; }
+  .ff-logo { width: 40px; height: 40px; }
+  .ff-column { padding-inline: 16px; }
+  .ff-main { gap: 12px 16px; padding-block: 12px; }
+  .ff-dock { padding: 12px; }
+  .ff-keypad { gap: 8px; }
+  .ff-card { min-height: 116px; }
+}
+@media (max-width: 639px) and (orientation: portrait) {
+  .ff-keypad { grid-auto-rows: clamp(48px, 7.5dvh, 72px); }
+}
+
+/* Phones held sideways: shrink the header and tabs so the whole keypad fits. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .ff-header { height: 52px; }
+  .ff-header button { width: 44px; height: 44px; }
+  .ff-tabs { padding-block: 4px; }
+  .ff-tabs button { padding-block: 0; height: 44px; }
+  .ff-tabs button > span { display: none; }
+  .ff-main:not(.ff-full) { grid-template-rows: minmax(232px, 1fr); padding-block: 8px; }
+  .ff-left { gap: 6px; }
+}
+
+/* A wrong answer shakes */
+.ff-wrong { animation: ff-shake 0.36s ease; }
+@keyframes ff-shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
+@media (prefers-reduced-motion: reduce) { .ff-wrong { animation: none; } }
+
+/* Buttons that keep onClick */
+button { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+
+/* No keypad (grid of facts, Test setup, teacher mode): one full-width column. */
+.ff-main.ff-full { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.ff-full .ff-card { max-height: 572px; }
+
+/* Test setup and results: the middle scrolls, the bar below it stays put. */
+.ff-stack { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 16px; }
+.ff-scroll { flex: 1; min-height: 0; overflow-y: auto; margin: -8px; padding: 8px; }
+/* On phones the setup bar would cover the sets, so the whole page scrolls instead. */
+@media (max-width: 639px), (max-height: 500px) {
+  .ff-main.ff-setup { display: block; }
+  .ff-setup .ff-scroll { overflow: visible; }
+}
+
+.ff-page button:focus-visible, .ff-card:focus-visible { outline: 6px solid var(--ps-orange); outline-offset: 2px; }
