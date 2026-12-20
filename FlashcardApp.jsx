@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Volume2, VolumeX, ArrowRight, Calculator, RefreshCw, LayoutGrid, CreditCard, Plus, Minus, X, Equal, Mic, Square, Shuffle } from 'lucide-react';
+import { Volume2, VolumeX, ArrowRight, Calculator, RefreshCw, LayoutGrid, Plus, Minus, X, Equal, Mic, Square, Shuffle } from 'lucide-react';
 import { initializeApp } from "firebase/app";
 import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
@@ -11,6 +11,7 @@ import Keypad from './src/Keypad.jsx';
 import AnswerBoxes from './src/AnswerBoxes.jsx';
 import useTypedAnswer from './src/useTypedAnswer.js';
 import ChoicePills from './src/ChoicePills.jsx';
+import ViewToggle from './src/ViewToggle.jsx';
 import ConfirmDialog from './src/ConfirmDialog.jsx';
 import TestSetup from './src/TestSetup.jsx';
 import TestSummary from './src/TestSummary.jsx';
@@ -490,24 +491,17 @@ const AudioRecorder = ({ cardStableId, type, onSave }) => {
 
 const cardColor = (card) => OPS[card?.visual?.type] || OPS.add;
 
-const NavButton = ({ label, ariaLabel, icon, active, colorClass, onClick }) => (
+const NavButton = ({ label, ariaLabel, icon, active, color, onClick }) => (
   <button
+    type="button"
     onClick={onClick}
     aria-label={ariaLabel}
     aria-pressed={active}
-    className={`
-      flex-1 py-3 px-1 md:px-2 rounded-xl transition-all flex flex-col items-center justify-center gap-1 border-b-4
-      ${active
-        ? `bg-white text-slate-800 shadow-md ${colorClass}`
-        : 'bg-ps-border text-ps-neutral hover:brightness-95 border-transparent'}
-    `}
+    className={`ff-tab rounded-[10px] border-b-4 font-bold whitespace-nowrap inline-flex items-center justify-center gap-1.5 transition-colors
+      ${active ? `bg-white shadow-md ${color}` : 'bg-ps-border border-transparent text-ps-neutral hover:bg-white'}`}
   >
-    <div className={`p-1 rounded-full ${active ? 'bg-slate-100' : ''}`}>
-      {icon}
-    </div>
-    <span className="text-[10px] md:text-xs font-bold uppercase tracking-wider hidden sm:block">
-      {label}
-    </span>
+    {icon}
+    <span className="hidden md:inline">{label}</span>
   </button>
 );
 
@@ -518,7 +512,7 @@ const HeaderButton = ({ label, onClick, pressed, children }) => (
     aria-label={label}
     aria-pressed={pressed}
     title={label}
-    className="w-11 h-11 sm:w-12 sm:h-12 shrink-0 flex items-center justify-center rounded-xl bg-ps-border text-ps-text hover:brightness-95"
+    className="w-11 h-11 sm:w-12 sm:h-12 shrink-0 flex items-center justify-center rounded-[10px] bg-ps-border text-ps-text hover:bg-white"
   >
     {children}
   </button>
@@ -732,6 +726,7 @@ const FlashcardApp = () => {
   const withNewIds = (cards) => cards.map(card => ({ ...card, id: generateId() }));
 
   const changeFactsUpTo = (max) => {
+    if (max === factsUpTo) return; // tapping the chosen one again keeps your place
     cancelNext();
     setFactsUpTo(max);
     setDeck(generateDeck(activeMode, max));
@@ -875,29 +870,54 @@ const FlashcardApp = () => {
   return (
     <div className="ff-page font-sans">
       <header className="ff-header">
-        <div className="ff-column flex items-center gap-3">
+        <div className="ff-column flex items-center gap-1.5 sm:gap-3">
           <img src={logo} alt="" className="ff-logo" />
-          <h1 className="flex-1 min-w-0 truncate text-[18px] sm:text-[24px] leading-tight font-bold text-white">Fact Families</h1>
-          <div className="flex gap-2 sm:gap-3">
-            {onCards && (
-              <>
-                {inTest ? (
-                  <HeaderButton label="All sets" onClick={() => leaveTest('Stop this test?', 'Stop and go to the sets', backToSets)}>
-                    <LayoutGrid size={24} aria-hidden="true" />
-                  </HeaderButton>
-                ) : (
-                  <HeaderButton
-                    label={viewMode === 'card' ? 'See all facts' : 'Back to flashcards'}
-                    onClick={() => setViewMode(prev => prev === 'card' ? 'sheet' : 'card')}
-                  >
-                    {viewMode === 'card' ? <LayoutGrid size={24} aria-hidden="true" /> : <CreditCard size={24} aria-hidden="true" />}
-                  </HeaderButton>
-                )}
-                <HeaderButton label={inTest ? 'Restart test' : 'Restart set'} onClick={restart}>
-                  <RefreshCw size={24} aria-hidden="true" />
-                </HeaderButton>
-              </>
-            )}
+          {/* On smaller screens the logo stands in for the name, to leave room for the tabs */}
+          <h1 className={`${inSummary ? '' : 'sr-only lg:not-sr-only lg:mr-2'} text-[24px] leading-tight font-bold text-ps-dark-teal whitespace-nowrap`}>Fact Families</h1>
+          {/* Hidden on the results, so a stray tap can't close them */}
+          {!inSummary && <nav className="ff-tabs" aria-label="Math Mode Selection">
+            <NavButton
+              label="Add"
+              ariaLabel="Addition"
+              icon={<Plus size={22} strokeWidth={3} aria-hidden="true" />}
+              active={activeMode === 'addition'}
+              color="border-math-add text-math-add"
+              onClick={() => chooseTab('addition', 'Addition')}
+            />
+            <NavButton
+              label="Mix"
+              ariaLabel="Add and subtract"
+              icon={<span className="flex items-center" aria-hidden="true"><Plus size={18} strokeWidth={3} /><Minus size={18} strokeWidth={3} /></span>}
+              active={activeMode === 'addsub'}
+              color="border-math-mix-addsub text-math-mix-addsub"
+              onClick={() => chooseTab('addsub', 'Add and subtract')}
+            />
+            <NavButton
+              label="Mult"
+              ariaLabel="Multiplication"
+              icon={<X size={22} strokeWidth={3} aria-hidden="true" />}
+              active={activeMode === 'mult'}
+              color="border-math-mult text-math-mult"
+              onClick={() => chooseTab('mult', 'Multiplication')}
+            />
+            <NavButton
+              label="Mix"
+              ariaLabel="Multiply and divide"
+              icon={<span className="flex items-center" aria-hidden="true"><X size={18} strokeWidth={3} /><DivideIcon size={18} /></span>}
+              active={activeMode === 'multdiv'}
+              color="border-math-mix-multdiv text-math-mix-multdiv"
+              onClick={() => chooseTab('multdiv', 'Multiply and divide')}
+            />
+            <NavButton
+              label="Test"
+              ariaLabel="Test"
+              icon={<Shuffle size={22} strokeWidth={3} aria-hidden="true" />}
+              active={activeMode === 'test'}
+              color="border-math-test text-math-test"
+              onClick={() => chooseTab('test', 'Test')}
+            />
+          </nav>}
+          <div className="ml-auto flex">
             <HeaderButton label="Sound" pressed={audioEnabled} onClick={() => setAudioEnabled(!audioEnabled)}>
               {audioEnabled ? <Volume2 size={24} aria-hidden="true" /> : <VolumeX size={24} aria-hidden="true" />}
             </HeaderButton>
@@ -905,69 +925,34 @@ const FlashcardApp = () => {
         </div>
       </header>
 
-      {/* Hidden on the results, so a stray tap can't close them */}
-      {!inSummary && <nav className="flex-none bg-white shadow-sm" aria-label="Math Mode Selection">
-        <div className="ff-column ff-tabs py-2">
-          <div className="flex gap-2 w-full">
-            <NavButton
-              label="Add"
-              ariaLabel="Addition"
-              icon={<Plus size={24} strokeWidth={3} className="md:w-7 md:h-7" aria-hidden="true" />}
-              active={activeMode === 'addition'}
-              colorClass="border-math-add"
-              onClick={() => chooseTab('addition', 'Addition')}
-            />
-            <NavButton
-              label="Mix"
-              ariaLabel="Add and subtract"
-              icon={
-                <div className="flex items-center gap-1" aria-hidden="true">
-                  <Plus size={18} strokeWidth={3} />
-                  <span className="text-slate-300 text-lg">|</span>
-                  <Minus size={18} strokeWidth={3} />
-                </div>
-              }
-              active={activeMode === 'addsub'}
-              colorClass="border-math-mix-addsub"
-              onClick={() => chooseTab('addsub', 'Add and subtract')}
-            />
-            <NavButton
-              label="Mult"
-              ariaLabel="Multiplication"
-              icon={<X size={24} strokeWidth={3} className="md:w-7 md:h-7" aria-hidden="true" />}
-              active={activeMode === 'mult'}
-              colorClass="border-math-mult"
-              onClick={() => chooseTab('mult', 'Multiplication')}
-            />
-            <NavButton
-              label="Mix"
-              ariaLabel="Multiply and divide"
-              icon={
-                <div className="flex items-center gap-1" aria-hidden="true">
-                  <X size={18} strokeWidth={3} />
-                  <span className="text-slate-300 text-lg">|</span>
-                  <DivideIcon size={18} />
-                </div>
-              }
-              active={activeMode === 'multdiv'}
-              colorClass="border-math-mix-multdiv"
-              onClick={() => chooseTab('multdiv', 'Multiply and divide')}
-            />
-            <NavButton
-              label="Test"
-              ariaLabel="Test"
-              icon={<Shuffle size={24} strokeWidth={3} className="md:w-7 md:h-7" aria-hidden="true" />}
-              active={activeMode === 'test'}
-              colorClass="border-math-test"
-              onClick={() => chooseTab('test', 'Test')}
-            />
-          </div>
-        </div>
-      </nav>}
-
       {onCards && (
-        <div className="ff-progress">
-          <div className="h-full bg-ps-teal transition-all duration-300" style={{ width: `${progress}%` }}></div>
+        <div className="ff-column flex-none">
+          <div className="ff-subnav">
+            {inTest ? (
+              <button type="button" onClick={() => leaveTest('Stop this test?', 'Stop and go to the sets', backToSets)}
+                className="ff-pill inline-flex items-center gap-2 bg-white border-ps-border text-ps-neutral">
+                <LayoutGrid size={20} aria-hidden="true" /> All sets
+              </button>
+            ) : (
+              <>
+                <ViewToggle value={viewMode} onChange={setViewMode} />
+                <div className={`ff-range ${viewMode === 'card' ? 'ff-range-card' : ''}`}>
+                  <ChoicePills inline label="Numbers" options={UP_TO} value={factsUpTo} onChange={changeFactsUpTo} face={(max) => `1–${max}`} />
+                </div>
+              </>
+            )}
+            <div className="ff-place">
+              {viewMode === 'card' && (
+                <span className="ff-count"><span className="ff-count-word">Card </span>{currentIndex + 1} of {deck.length}</span>
+              )}
+              <HeaderButton label={inTest ? 'Restart test' : 'Restart set'} onClick={restart}>
+                <RefreshCw size={22} aria-hidden="true" />
+              </HeaderButton>
+            </div>
+          </div>
+          <div className="ff-progress">
+            <div className="h-full bg-ps-teal transition-all duration-300" style={{ width: `${progress}%` }}></div>
+          </div>
         </div>
       )}
 
@@ -981,7 +966,6 @@ const FlashcardApp = () => {
             onRetry={fromSummary(startChosenTest)} onDone={fromSummary(backToSets)} />
         ) : viewMode === 'sheet' ? (
           <div className="ff-left">
-            <ChoicePills label="Numbers" options={UP_TO} value={factsUpTo} onChange={changeFactsUpTo} face={(max) => `1–${max}`} />
             <div className="text-ps-neutral font-bold">Select a fact</div>
             <div className="ff-scroll content-start grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
               {deck.map((card, idx) => (
@@ -1004,16 +988,6 @@ const FlashcardApp = () => {
         ) : (
           <>
             <div className="ff-left">
-              <div className="flex items-center justify-between gap-3 text-ps-neutral font-bold">
-                <span className="ff-count">Card {currentIndex + 1} of {deck.length}</span>
-                {!inTest && (
-                  <button type="button" onClick={() => setViewMode('sheet')} aria-label={`Numbers 1 to ${factsUpTo}. Change`}
-                    className="ff-range min-h-[44px] -my-[10px] px-2 -mr-2 text-ps-blue underline">
-                    Numbers 1–{factsUpTo}
-                  </button>
-                )}
-              </div>
-
               <KidButton
                 as="div"
                 on="up"
