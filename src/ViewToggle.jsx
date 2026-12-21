@@ -12,7 +12,7 @@ export default function ViewToggle({ value, onChange }) {
       {VIEWS.map(({ id, label, Icon }) => (
         <button key={id} type="button" aria-pressed={value === id} onClick={() => onChange(id)}
           className={`inline-flex items-center justify-center gap-1.5 font-bold whitespace-nowrap transition-colors ${value === id
-            ? 'bg-white text-ps-blue shadow-sm' : 'text-ps-neutral hover:text-ps-blue'}`}>
+            ? 'bg-white text-ps-blue shadow-sm' : 'text-neutral hover:text-ps-blue'}`}>
           <Icon size={20} aria-hidden="true" />
           {label}
         </button>

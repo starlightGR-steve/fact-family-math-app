@@ -7,7 +7,7 @@ export default function ChoicePills({ label, options, value, onChange, face, inl
         {options.map((option) => (
           <button key={option ?? 'all'} type="button" aria-pressed={value === option} onClick={() => onChange(option)}
             className={`ff-pill min-w-[56px] ${value === option
-              ? 'bg-teal-light border-ps-blue text-ps-blue' : 'bg-white border-ps-border text-ps-neutral hover:bg-teal-ultra-light'}`}>
+              ? 'bg-teal-light border-ps-blue text-ps-blue' : 'bg-white border-ps-border text-neutral hover:bg-teal-ultra-light'}`}>
             {face(option)}
           </button>
         ))}

@@ -498,7 +498,7 @@ const NavButton = ({ label, ariaLabel, icon, active, color, onClick }) => (
     aria-label={ariaLabel}
     aria-pressed={active}
     className={`ff-tab rounded-[10px] border-b-4 font-bold whitespace-nowrap inline-flex items-center justify-center gap-1.5 transition-colors
-      ${active ? `bg-white shadow-md ${color}` : 'bg-ps-border border-transparent text-ps-neutral hover:bg-white'}`}
+      ${active ? `bg-white shadow-md ${color}` : 'bg-ps-border border-transparent text-neutral hover:bg-white'}`}
   >
     {icon}
     <span className="hidden md:inline">{label}</span>
@@ -930,7 +930,7 @@ const FlashcardApp = () => {
           <div className="ff-subnav">
             {inTest ? (
               <button type="button" onClick={() => leaveTest('Stop this test?', 'Stop and go to the sets', backToSets)}
-                className="ff-pill inline-flex items-center gap-2 bg-white border-ps-border text-ps-neutral">
+                className="ff-pill inline-flex items-center gap-2 bg-white border-ps-border text-neutral">
                 <LayoutGrid size={20} aria-hidden="true" /> All sets
               </button>
             ) : (
@@ -966,7 +966,7 @@ const FlashcardApp = () => {
             onRetry={fromSummary(startChosenTest)} onDone={fromSummary(backToSets)} />
         ) : viewMode === 'sheet' ? (
           <div className="ff-left">
-            <div className="text-ps-neutral font-bold">Select a fact</div>
+            <div className="text-neutral font-bold">Select a fact</div>
             <div className="ff-scroll content-start grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
               {deck.map((card, idx) => (
                 <button
@@ -1039,12 +1039,12 @@ const FlashcardApp = () => {
                     )}
 
                     <div className={`ff-equation ${cardColor(currentCard).text}`}>
-                      <span>{currentCard.q} <span className="text-ps-neutral">=</span></span>
+                      <span>{currentCard.q} <span className="text-neutral">=</span></span>
                       <AnswerBoxes answer={currentCard.a} entry={typed.entry} status={typed.status} revealed={isFlipped} />
                     </div>
 
                     {!isFlipped && !teacherMode && (
-                      <div className="absolute bottom-2 md:bottom-4 inset-x-0 text-center text-ps-neutral text-sm md:text-lg font-medium" aria-hidden="true">
+                      <div className="absolute bottom-2 md:bottom-4 inset-x-0 text-center text-neutral text-sm md:text-lg font-medium" aria-hidden="true">
                         Type the answer or tap the card
                       </div>
                     )}
@@ -1091,7 +1091,7 @@ const FlashcardApp = () => {
                       onPress={canGoNext ? handleNext : submitAnswer}
                       disabled={!canGoNext && !typed.entry}
                       className={`flex items-center gap-2 text-white px-4 md:px-8 py-3 rounded-xl text-[20px] font-bold shadow-lg hover:brightness-95 transition-all w-full md:w-auto md:min-w-[160px] justify-center
-                        aria-disabled:bg-ps-border aria-disabled:text-ps-neutral aria-disabled:shadow-none ${canGoNext ? 'bg-ps-teal' : 'bg-ps-orange'}`}
+                        aria-disabled:bg-ps-border aria-disabled:text-neutral aria-disabled:shadow-none ${canGoNext ? 'bg-ps-teal' : 'bg-ps-orange'}`}
                       aria-label={!canGoNext ? 'Submit' : onLastQuestion ? 'Finish test' : 'Next Card'}
                     >
                       {!canGoNext ? 'Submit' : <>{onLastQuestion ? 'Finish' : 'Next'} <ArrowRight size={24} aria-hidden="true" /></>}

@@ -64,16 +64,16 @@ export default function TestSummary({ results, sets, upTo, missedRound, onRetryM
             {copied === 'done' ? 'Copied!' : copied === 'failed' ? "Couldn't copy. Try again" : 'Copy results'}
           </button>
         </div>
-        <p className="text-[18px] text-ps-neutral mb-4">{what} · {questions}</p>
+        <p className="text-[18px] text-neutral mb-4">{what} · {questions}</p>
 
         <div className="grid grid-cols-2 gap-3 sm:gap-5 mb-5">
           <div className={`${CARD} flex flex-col items-center justify-center text-center gap-2`}>
-            <div className="font-bold text-ps-neutral">Time</div>
+            <div className="font-bold text-neutral">Time</div>
             <div data-testid="time" className="text-[36px] sm:text-[64px] font-bold leading-none text-ps-blue">{formatTime(totalMs)}</div>
-            <div className="text-[14px] sm:text-[18px] text-ps-neutral">{perQuestion(totalMs, total)}</div>
+            <div className="text-[14px] sm:text-[18px] text-neutral">{perQuestion(totalMs, total)}</div>
           </div>
           <div className={`${CARD} flex flex-col items-center justify-center text-center gap-2`}>
-            <div className="font-bold text-ps-neutral">Accuracy</div>
+            <div className="font-bold text-neutral">Accuracy</div>
             <div className="relative w-[122px] h-[122px] flex items-center justify-center">
               <svg viewBox="0 0 122 122" className="absolute inset-0 -rotate-90" fill="none" strokeWidth="14" aria-hidden="true">
                 <circle cx="61" cy="61" r="52" stroke="var(--ps-border)" />
@@ -81,7 +81,7 @@ export default function TestSummary({ results, sets, upTo, missedRound, onRetryM
               </svg>
               <span data-testid="accuracy" className="text-[32px] font-bold">{accuracy}%</span>
             </div>
-            <div className="text-[14px] sm:text-[18px] text-ps-neutral">{right} of {total} correct</div>
+            <div className="text-[14px] sm:text-[18px] text-neutral">{right} of {total} correct</div>
           </div>
         </div>
 
@@ -92,7 +92,7 @@ export default function TestSummary({ results, sets, upTo, missedRound, onRetryM
             <>
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 mb-3">
                 <h3 className="text-[20px] sm:text-[24px] font-bold">Let's practice these</h3>
-                <span className="text-ps-neutral">{missed.length} to try again{flippedCount > 0 && ` · ${flippedCount} flipped`}</span>
+                <span className="text-neutral">{missed.length} to try again{flippedCount > 0 && ` · ${flippedCount} flipped`}</span>
               </div>
               <ul data-testid="missed" className="flex flex-col gap-3">
                 {missed.map(({ card, wrong, help, flipped }) => (
@@ -101,10 +101,10 @@ export default function TestSummary({ results, sets, upTo, missedRound, onRetryM
                       <span className={`text-[22px] sm:text-[36px] font-bold whitespace-nowrap ${OPS[card.visual.type].text}`}>{card.q}</span>
                       {flipped && <span className="px-3 py-1 rounded-full bg-orange-light text-accent-semi-dark text-[14px] font-bold">Flipped digits</span>}
                     </div>
-                    <span className="text-right text-[14px] text-ps-neutral">
+                    <span className="text-right text-[14px] text-neutral">
                       {wrong !== null ? <>You typed<br /><strong className="text-[24px] text-ps-text leading-tight">{wrong}</strong></> : HELP[help]}
                     </span>
-                    <span className="text-right text-[14px] text-ps-neutral">Answer<br /><strong className="text-[24px] text-success-text leading-tight">{card.a}</strong></span>
+                    <span className="text-right text-[14px] text-neutral">Answer<br /><strong className="text-[24px] text-success-text leading-tight">{card.a}</strong></span>
                   </li>
                 ))}
               </ul>

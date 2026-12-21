@@ -17,7 +17,7 @@ export default function TestSetup({ picked, onPick, upTo, onUpTo, length, onLeng
     <div className="ff-stack">
       <div className="ff-scroll">
         <h2 className="text-[20px] sm:text-[24px] font-bold leading-tight mb-1">Test Yourself</h2>
-        <p className="text-[18px] text-ps-neutral mb-4">Tap any sets to add them to your test. You can mix operations.</p>
+        <p className="text-[18px] text-neutral mb-4">Tap any sets to add them to your test. You can mix operations.</p>
         <div className="flex flex-col gap-4">
           {Object.entries(OPS).map(([op, m]) => (
             <section key={op} aria-label={m.label} className={CARD}>
@@ -25,7 +25,7 @@ export default function TestSetup({ picked, onPick, upTo, onUpTo, length, onLeng
                 <span aria-hidden="true" className={`w-12 h-12 rounded-full flex items-center justify-center text-white text-[30px] leading-none font-bold ${m.bg}`}>{m.symbol}</span>
                 <div className="flex-1">
                   <h3 className="text-[20px] sm:text-[22px] font-bold leading-tight">{m.label}</h3>
-                  <div className="text-[14px] text-ps-neutral">{countSets(picked.filter((s) => s.op === op).length)}</div>
+                  <div className="text-[14px] text-neutral">{countSets(picked.filter((s) => s.op === op).length)}</div>
                 </div>
                 <div className="flex gap-2">
                   <button type="button" aria-label={`Select all ${m.label}`} className={UTILITY}
@@ -49,7 +49,7 @@ export default function TestSetup({ picked, onPick, upTo, onUpTo, length, onLeng
       <div className={`${CARD} flex flex-col landscape:md:flex-row landscape:md:items-center gap-x-8 gap-y-3`}>
         <div>
           <div aria-live="polite">
-            <strong>{countSets(picked.length)}</strong>{picked.length > 0 && <span className="text-ps-neutral">: {listSets(picked)}</span>}
+            <strong>{countSets(picked.length)}</strong>{picked.length > 0 && <span className="text-neutral">: {listSets(picked)}</span>}
           </div>
           <div className="flex flex-wrap gap-x-6 gap-y-3 mt-2">
             <ChoicePills label="Which problems?" options={UP_TO} value={upTo} onChange={onUpTo} face={(max) => `1–${max}`} />
@@ -58,7 +58,7 @@ export default function TestSetup({ picked, onPick, upTo, onUpTo, length, onLeng
           </div>
         </div>
         <button type="button" aria-disabled={picked.length === 0} onClick={() => { if (picked.length > 0) onStart(); }}
-          className="flex-1 min-h-[64px] px-4 whitespace-nowrap rounded-[10px] bg-ps-green text-white text-[24px] font-bold aria-disabled:bg-ps-border aria-disabled:text-ps-neutral">
+          className="flex-1 min-h-[64px] px-4 whitespace-nowrap rounded-[10px] bg-ps-green text-white text-[24px] font-bold aria-disabled:bg-ps-border aria-disabled:text-neutral">
           Start test
         </button>
       </div>
