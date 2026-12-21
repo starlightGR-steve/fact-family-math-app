@@ -1,6 +1,9 @@
 import { forwardRef, useRef } from "react";
 
 const SLIDE_PX = 40; // how far off the button a finger may lift and still count
+const STRAY_MS = 1000; // a click this soon after a press on another button came from that press
+
+let lastPressAt = -Infinity; // the latest press on any KidButton
 
 /**
  * A button young children can press. Use onPress instead of onClick.
@@ -32,6 +35,7 @@ const KidButton = forwardRef(function KidButton(
       onPointerDown={(e) => {
         if (rightClick(e)) return;
         pressed.current = true;
+        lastPressAt = performance.now();
         if (on === "down") fire();
       }}
       onPointerUp={(e) => {
@@ -45,8 +49,11 @@ const KidButton = forwardRef(function KidButton(
       onClick={(e) => {
         // Keyboards and screen readers send a click with no press (detail 0).
         const alreadyHandled = pressed.current && e.detail !== 0;
+        // If the page moved under a finger, the lift clicks whatever button is there now.
+        // That click belongs to the press on the other button, so it doesn't count here.
+        const stray = !pressed.current && e.detail !== 0 && performance.now() - lastPressAt < STRAY_MS;
         pressed.current = false;
-        if (!alreadyHandled) fire();
+        if (!alreadyHandled && !stray) fire();
       }}
       onContextMenu={(e) => e.preventDefault()}
     >
