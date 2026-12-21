@@ -7,6 +7,7 @@ import { getStorage, ref as storageRef, uploadBytes, getDownloadURL, listAll } f
 // Inlined: Ops serves this app under /apps/fact-families, where a "/logo.svg" would not resolve.
 import logo from './src/logo.svg?inline';
 import KidButton from './src/KidButton.jsx';
+import RecorderSignIn from './src/RecorderSignIn.jsx';
 import Keypad from './src/Keypad.jsx';
 import AnswerBoxes from './src/AnswerBoxes.jsx';
 import useTypedAnswer from './src/useTypedAnswer.js';
@@ -531,8 +532,11 @@ const FlashcardApp = () => {
   const leavingCard = useRef(false); // Next was pressed and the old card is still fading out
   const acceptFrom = useRef(0); // ignore presses while the card is changing
 
-  // Teacher Mode State
-  const [teacherMode, setTeacherMode] = useState(false);
+  // Teacher Mode: the recording address (VITE_RECORDING) and ?mode=teacher both ask for it,
+  // and it opens once a recorder signs in with email and password (students are anonymous).
+  const wantsTeacher = import.meta.env.VITE_RECORDING === '1'
+    || new URLSearchParams(window.location.search).get('mode') === 'teacher';
+  const teacherMode = wantsTeacher && !!user && !user.isAnonymous;
   const [customAudioMap, setCustomAudioMap] = useState({});
 
   // Test Mode State
@@ -548,14 +552,6 @@ const FlashcardApp = () => {
   // Fact tabs: numbers go from 1 up to this
   const [factsUpTo, setFactsUpTo] = useState(DEFAULT_UP_TO);
 
-  // Initialize Teacher Mode based on URL
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('mode') === 'teacher') {
-      setTeacherMode(true);
-    }
-  }, []);
-
   // Firebase Auth & Data Fetching
   useEffect(() => {
     if (!auth) return; // Skip if Firebase not configured
@@ -568,7 +564,9 @@ const FlashcardApp = () => {
           await signInAnonymously(auth);
         }
       } else {
-        await signInAnonymously(auth);
+        // A recorder who signed in before stays signed in.
+        await auth.authStateReady();
+        if (!auth.currentUser) await signInAnonymously(auth);
       }
     };
     initAuth();
@@ -866,6 +864,10 @@ const FlashcardApp = () => {
       customAudioMap[`${currentCard.stableId}_a`] ||
       customAudioMap[`${currentCard.stableId}_visual`]
   );
+
+  if (wantsTeacher && !teacherMode) {
+    return user ? <RecorderSignIn auth={auth} logo={logo} appName="Fact Families" /> : null;
+  }
 
   return (
     <div className="ff-page font-sans">
